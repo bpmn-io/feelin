@@ -6,6 +6,8 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+## 7.0.1
+
 _Tracking upstream `feelin@8.2.2`._
 
 * `FIX`: let nested `null` conform to any type in `instance of` ([#183](https://github.com/nikku/feelin/pull/183))
