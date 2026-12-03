@@ -6,6 +6,13 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+_Tracking upstream `feelin@8.3.0`._
+
+* `FIX`: treat `__proto__` context entries as data, not as prototype ([GHSA-r5rq-r88g-2364](https://github.com/bpmn-io/feelin/security/advisories/GHSA-r5rq-r88g-2364), [#188](https://github.com/nikku/feelin/pull/188))
+* `FIX`: `context()` with a non-string key now returns `null` ([#188](https://github.com/nikku/feelin/pull/188))
+* `CHORE`: compile to `ES2022` ([#188](https://github.com/nikku/feelin/pull/188))
+* `DEPS`: update to `@lezer/common@1.5.7`
+
 ## 7.0.1
 
 _Tracking upstream `feelin@8.2.2`._
