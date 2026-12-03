@@ -6,6 +6,8 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+## 7.1.0
+
 _Tracking upstream `feelin@8.3.0`._
 
 * `FIX`: treat `__proto__` context entries as data, not as prototype ([GHSA-r5rq-r88g-2364](https://github.com/bpmn-io/feelin/security/advisories/GHSA-r5rq-r88g-2364), [#188](https://github.com/nikku/feelin/pull/188))
