@@ -6,6 +6,12 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+_Tracking upstream `feelin@8.2.2`._
+
+* `FIX`: let nested `null` conform to any type in `instance of` ([#183](https://github.com/nikku/feelin/pull/183))
+* `DEPS`: update to `@lezer/common@1.5.5`
+* `DEPS`: update to `temporal-polyfill@1.0.8`
+
 ## 7.0.0
 
 _Tracking upstream `feelin@8.2.0`._
