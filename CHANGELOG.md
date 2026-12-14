@@ -6,6 +6,13 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+_Tracking upstream `feelin@8.4.0`._
+
+* `PERF`: coerce context values on read, not upfront ([#189](https://github.com/nikku/feelin/pull/189))
+* `FIX`: do not overflow the stack on self-referencing contexts ([#189](https://github.com/nikku/feelin/pull/189))
+* `FIX`: expose snapshots of previous results as `partial` in `for` loops ([#190](https://github.com/nikku/feelin/pull/190))
+* `FIX`: restore variable lookup performance ([#186](https://github.com/nikku/feelin/pull/186))
+
 ## 7.1.0
 
 _Tracking upstream `feelin@8.3.0`._

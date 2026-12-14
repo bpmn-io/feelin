@@ -1,5 +1,7 @@
 import { Tree, SyntaxNodeRef, SyntaxNode } from '@lezer/common';
 
+import { normalizeContextKey } from '@bpmn-io/lezer-feel';
+
 import { builtins } from './builtins.js';
 
 import { has } from 'min-dash';
@@ -26,6 +28,7 @@ import {
 
 import {
   getFromContext,
+  LazyValue,
   setEntry
 } from './utils.js';
 
@@ -109,6 +112,24 @@ function formatDetails(template: string, values: Record<string, any>) {
 class InterpreterContext {
   warnings: Warning[] = [];
 
+  private coerced = new WeakMap<object, unknown>();
+
+  /**
+   * Coerce a value read from the user context, cached per evaluation.
+   */
+  coerce<T>(value: T): T {
+    return coerceValue(value, this.coerced);
+  }
+
+  /**
+   * Mark a value built from coerced values, so it is not coerced again.
+   */
+  markCoerced<T extends object>(value: T): T {
+    this.coerced.set(value, value);
+
+    return value;
+  }
+
   addWarning(node: Node, type: WarningType, details: { template: string, values: Record<string, unknown> }): void {
 
     this.warnings.push({
@@ -180,12 +201,7 @@ class Interpreter {
           args: [],
           node: {
             name,
-
-            // materialize the node text only when actually inspected
-            // (operator dispatch, literals, error messages)
-            get input() {
-              return input.slice(from, to);
-            },
+            input: input.slice(from, to),
             position: {
               from,
               to
@@ -272,9 +288,7 @@ export function unaryTest(
 
   const interpreterContext = new InterpreterContext();
 
-  evalContext = coerceContext(evalContext);
-
-  const value = evalContext['?'] !== undefined ? evalContext['?'] : null;
+  const value = evalContext['?'] !== undefined ? interpreterContext.coerce(evalContext['?']) : null;
 
   const {
     root
@@ -299,8 +313,6 @@ export function evaluate(
 
   const interpreterContext = new InterpreterContext();
 
-  evalContext = coerceContext(evalContext);
-
   const {
     root
   } = interpreter.evaluate(expression, evalContext, dialect, interpreterContext);
@@ -316,22 +328,51 @@ export function evaluate(
 }
 
 /**
- * Deep-coerce raw Temporal and JS Date values in a user context into
+ * Deep-coerce raw Temporal and JS Date values in a user value into
  * FEEL-native wrapper values, so that consumers may pass either flavor.
+ *
+ * Copies lists and contexts, so that results never share them with
+ * the given value. A value reached through a cycle resolves to its copy.
  */
-function coerceContext(value) {
+function coerceValue(value, cache: WeakMap<object, unknown>) {
+
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+
+  if (cache.has(value)) {
+    return cache.get(value);
+  }
 
   if (isArray(value)) {
-    return value.map(coerceContext);
+    const result = [];
+
+    cache.set(value, result);
+
+    for (let i = 0; i < value.length; i++) {
+      result[i] = coerceValue(value[i], cache);
+    }
+
+    return result;
   }
 
   if (isContext(value)) {
-    return Object.fromEntries(
-      Object.entries(value).map(([ key, entry ]) => [ key, coerceContext(entry) ])
-    );
+    const result = {};
+
+    cache.set(value, result);
+
+    for (const [ key, entry ] of Object.entries(value)) {
+      setEntry(result, key, coerceValue(entry, cache));
+    }
+
+    return result;
   }
 
-  return toFeel(value);
+  const result = toFeel(value);
+
+  cache.set(value, result);
+
+  return result;
 }
 
 
@@ -631,7 +672,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     const builtin = getBuiltin(name, null);
 
     return tag((context) => {
-      const contextValue = getFromContext(name, context);
+      const contextValue = interpreterContext.coerce(getFromContext(name, context));
 
       if (typeof contextValue !== 'undefined') {
         return contextValue;
@@ -662,7 +703,7 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
     )
   };
 
-  case '?': return (context) => getFromContext('?', context);
+  case '?': return (context) => interpreterContext.coerce(getFromContext('?', context));
 
   // expression
   // expression ".." expression
@@ -1063,19 +1104,24 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       return iterationContexts;
     }
 
-    const partial = [];
+    const results = [];
 
     for (const ctx of iterationContexts) {
 
       // iteration contexts are fresh objects (created by InExpressions),
       // so expose the partial results by mutation instead of copying
-      // the context per iteration
-      ctx.partial = partial;
+      // the context per iteration; snapshot them lazily, as FEEL values
+      // are immutable
+      const length = results.length;
 
-      partial.push(extractor(ctx));
+      ctx.partial = new LazyValue(
+        () => interpreterContext.markCoerced(results.slice(0, length))
+      );
+
+      results.push(extractor(ctx));
     }
 
-    return partial;
+    return results;
   };
 
   case 'ArithmeticExpression': return (function() {
@@ -1298,7 +1344,15 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
 }
 
 function getBuiltin(name, _context) {
-  return getFromContext(name, builtins);
+
+  if (has(builtins, name)) {
+    return builtins[name];
+  }
+
+  // built-in names are normalized, a single lookup suffices
+  const key = normalizeContextKey(name);
+
+  return has(builtins, key) ? builtins[key] : undefined;
 }
 
 function extractValue(context, prop, _target) {
