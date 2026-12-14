@@ -6,6 +6,8 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+## 7.2.0
+
 _Tracking upstream `feelin@8.4.0`._
 
 * `PERF`: coerce context values on read, not upfront ([#189](https://github.com/nikku/feelin/pull/189))
