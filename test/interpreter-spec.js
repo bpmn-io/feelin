@@ -405,6 +405,17 @@ describe('interpreter', function() {
 
       expr('for i in 0..4 return if i = 0 then 1 else i * partial[-1]', [ 1, 1, 2, 6, 24 ]);
 
+      expr('for i in 1..3 return partial', [ [], [ [] ], [ [], [ [] ] ] ]);
+
+      expr('for i in 1..2 return { p: partial }', [ { p: [] }, { p: [ { p: [] } ] } ]);
+
+      expr('{ fns: for i in 1..3 return function() count(partial), c: fns[1]() }.c', 0);
+
+      expr('for i in 1..2 return { a: for j in 1..2 return count(partial), b: count(partial) }', [
+        { a: [ 0, 1 ], b: 0 },
+        { a: [ 0, 1 ], b: 1 }
+      ]);
+
       expr('for i in [1, 2] return i * b', [ 10, 20 ], {
         'b': 10
       });
@@ -1657,6 +1668,62 @@ describe('interpreter', function() {
     exprSkip('(=10) = [10..10]', false);
     exprSkip('(=10) = (=10)', true);
     exprSkip('(!=10) = (!=10)', true);
+
+  });
+
+
+  describe('evaluation context', function() {
+
+    it('should not share values', function() {
+
+      // given
+      const list = [ { a: 1, b: [ 'foo', null ] }, 2, 'bar' ];
+
+      // when
+      const output = evaluate('list', { list });
+
+      // then
+      expect(output.value).to.eql(list);
+
+      expect(output.value).not.to.equal(list);
+      expect(output.value[0]).not.to.equal(list[0]);
+      expect(output.value[0].b).not.to.equal(list[0].b);
+    });
+
+
+    it('should not read unreferenced entries', function() {
+
+      // given
+      const context = {
+        a: 1,
+        b: {
+          get c() {
+            throw new Error('b.c accessed');
+          }
+        }
+      };
+
+      // when
+      const output = evaluate('a', context);
+
+      // then
+      expect(output.value).to.eql(1);
+    });
+
+
+    it('should read self-referencing context', function() {
+
+      // given
+      const a = { b: 1 };
+
+      a.self = a;
+
+      // when
+      const output = evaluate('a.self.self.b', { a });
+
+      // then
+      expect(output.value).to.eql(1);
+    });
 
   });
 
