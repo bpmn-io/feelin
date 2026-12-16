@@ -6,9 +6,22 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+<<<<<<< refs/remotes/origin/main
 ## 7.2.0
 
 _Tracking upstream `feelin@8.4.0`._
+=======
+## 8.6.0
+
+* `FEAT`: multiply durations by numbers ([#193](https://github.com/nikku/feelin/issues/193))
+* `FIX`: truncate years and months duration to whole months ([#192](https://github.com/nikku/feelin/issues/192), [#193](https://github.com/nikku/feelin/issues/193))
+
+## 8.5.0
+
+* `PERF`: do not copy already coerced lists and contexts again on read ([#191](https://github.com/nikku/feelin/pull/191))
+
+## 8.4.0
+>>>>>>> refs/upstream-tags/v8.6.0^{commit}
 
 * `PERF`: coerce context values on read, not upfront ([#189](https://github.com/nikku/feelin/pull/189))
 * `FIX`: do not overflow the stack on self-referencing contexts ([#189](https://github.com/nikku/feelin/pull/189))
