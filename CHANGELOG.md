@@ -6,6 +6,8 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+## 7.3.0
+
 _Tracking upstream `feelin@8.7.0`._
 
 * `FEAT`: validate `list replace` positions ([#198](https://github.com/nikku/feelin/pull/198))
