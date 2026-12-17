@@ -102,6 +102,14 @@ describe('interpreter', function() {
 
       expr('[ 5 ] * 2', null);
 
+      expr('duration("P1D") * "2"', null);
+
+      expr('"2" * duration("P1D")', null);
+
+      expr('date("2020-01-01") * 2', null);
+
+      expr('2 * date("2020-01-01")', null);
+
       expr('2 - [ 0 ]', null);
 
 
@@ -121,6 +129,15 @@ describe('interpreter', function() {
 
 
       describe('temporal arithmetic', function() {
+
+        expr('-@"P1D"', duration('-P1D'));
+        expr('-@"P1Y2M"', duration('-P1Y2M'));
+        expr('-@"-PT2H"', duration('PT2H'));
+        expr('-@"P0M"', duration('P0M'));
+        expr('+@"P1D"', null);
+        expr('+@"P1Y2M"', null);
+        expr('-@"P1DT2H"', duration('-P1DT2H'));
+        expr('-@"P99999999Y"', duration('-P99999999Y'));
 
         expr('time("23:59:00") + duration("PT2M") = time("00:01")', true);
         expr('time("00:01") - duration("PT2M") = time("23:59:00")', true);
@@ -176,6 +193,30 @@ describe('interpreter', function() {
         expr('duration("P1Y2M") - duration("P6M") = duration("P8M")', true);
         expr('duration("P18M") + duration("P0M") = duration("P1Y6M")', true);
         expr('string(duration("P1Y") + duration("P2M"))', 'P1Y2M');
+
+        expr('2 * duration("P1Y8M")', duration('P3Y4M'));
+        expr('duration("P1Y") * 0.5', duration('P6M'));
+        expr('duration("P50M") * 0.14', duration('P7M'));
+        expr('duration("P3M") * -2', duration('-P6M'));
+        expr('duration("P1M") * 0', duration('P0M'));
+        expr('duration("P1M") * 0.5', null);
+        expr('duration("P50M") * 0.14000000000000004', null);
+        expr('duration("P1M") * 5000000000', null);
+        expr('duration("P1M") * 999999999999999999', null);
+        expr('duration("P1D") * 2', duration('P2D'));
+        expr('2 * duration("PT2H")', duration('PT4H'));
+        expr('duration("P1DT2H") * -0.5', duration('-PT13H'));
+        expr('duration("-PT2H") * -2', duration('PT4H'));
+        expr('duration("P1D") * 0', duration('PT0S'));
+        expr('duration("PT0.00000001S") * 0.1', duration('PT0.000000001S'));
+        expr('duration("-PT0.000000001S") * 2', duration('-PT0.000000002S'));
+        expr('duration("P200D") * 0.1', duration('P20D'));
+        expr('duration("P200DT0.000000001S") * 1', duration('P200DT0.000000001S'));
+        expr('duration("PT1S") * (10**-9)', duration('PT0.000000001S'));
+        expr('duration("PT0.000000001S") * 0.5', null);
+        expr('duration("P1D") * 5000000000', null);
+        expr('duration("P1D") * 999999999999999999', null);
+        expr('duration("PT1S") * (10**999)', null);
 
         // years / months and days / time durations are distinct FEEL types;
         // combining the two kinds is undefined and yields null (mirrors
@@ -653,7 +694,7 @@ describe('interpreter', function() {
       expr('duration("P2Y") in [duration("P2Y")..duration("P4Y")]', true);
       expr('duration("P4Y") in [duration("P2Y")..duration("P4Y")]', true);
 
-      expr('duration("P4Y1D") in [duration("P2Y")..duration("P4Y")]', false);
+      expr('duration("P4Y1M") in [duration("P2Y")..duration("P4Y")]', false);
     });
 
 
@@ -1725,6 +1766,65 @@ describe('interpreter', function() {
       expect(output.value).to.eql(1);
     });
 
+
+    describe('should not copy coerced values again', function() {
+
+      it('when reading an alias', function() {
+
+        // given
+        const x = [ 1, 2 ];
+
+        // when
+        const output = evaluate('{ a: x, b: a, c: b }', { x });
+
+        // then
+        const { a, b, c } = output.value;
+
+        expect(a).not.to.equal(x);
+        expect(b).to.equal(a);
+        expect(c).to.equal(a);
+      });
+
+
+      it('when passing through function parameters', function() {
+
+        // given
+        const x = [ 1, 2 ];
+
+        // when
+        const output = evaluate(
+          '[ x, (function(l) (function(m) m)(l))(x) ]',
+          { x }
+        );
+
+        // then
+        const [ first, second ] = output.value;
+
+        expect(first).not.to.equal(x);
+        expect(second).to.equal(first);
+      });
+
+
+      it('when reading an iteration variable', function() {
+
+        // given
+        const x = [ { id: 1 }, { id: 2 } ];
+
+        // when
+        const output = evaluate('[ x, for i in x return i ]', { x });
+
+        // then
+        const [ list, iterated ] = output.value;
+
+        expect(iterated).to.have.length(2);
+        expect(iterated[0]).to.equal(list[0]);
+        expect(iterated[1]).to.equal(list[1]);
+
+        expect(list[0]).not.to.equal(x[0]);
+      });
+
+    });
+
   });
 
 
@@ -2035,6 +2135,21 @@ describe('interpreter', function() {
             }
           }
         ]);
+      });
+
+      it('INVALID_ARGUMENTS for a fractional month result', function() {
+        const { value, warnings } = evaluate('0.5 * duration("P1M")');
+
+        expect(value).to.be.null;
+        expect(warnings[0].type).to.eql('INVALID_ARGUMENTS');
+        expect(warnings[0].message).to.eql("Can't multiply '0.5' by 'P1M'");
+      });
+
+      it('INVALID_ARGUMENTS for a sub-nanosecond result', function() {
+        const { value, warnings } = evaluate('duration("PT0.000000001S") * 0.5');
+
+        expect(value).to.be.null;
+        expect(warnings[0].type).to.eql('INVALID_ARGUMENTS');
       });
 
 
@@ -2443,6 +2558,11 @@ describe('interpreter', function() {
         [ 'number("abc")', 'number(from) expects a numeric string, got \'"abc"\'', { from: 'abc' } ],
         [ 'string join([1, 2])', "string join(list) expects a list of strings, got '1'", { item: 1 } ],
         [ 'list replace([1, 2], "x", 9)', 'list replace expects a numeric position or a match function, got \'"x"\'', { matcher: 'x' } ],
+        [ 'list replace([1, 2, 3], 0, 4)', "list replace position '0' is out of bounds", { position: 0 } ],
+        [ 'list replace([1, 2, 3], -0.5, 4)', "list replace position '-0.5' is out of bounds", { position: -0.5 } ],
+        [ 'list replace([1, 2, 3], 4, 4)', "list replace position '4' is out of bounds", { position: 4 } ],
+        [ 'list replace([1, 2, 3], -4, 4)', "list replace position '-4' is out of bounds", { position: -4 } ],
+        [ 'list replace([], 1, 4)', "list replace position '1' is out of bounds", { position: 1 } ],
         [ 'abs("x")', 'abs(n) expects a number or duration, got \'"x"\'', { n: 'x' } ],
         [ 'context([ { key: null, value: 1 } ])', 'context(entries) does not accept a null key', {} ],
         [ 'context([ { key: "a", value: 1 }, { key: "a", value: 2 } ])', 'context(entries) expects unique keys, got \'"a"\'', { key: 'a' } ],
@@ -2453,6 +2573,7 @@ describe('interpreter', function() {
         [ 'time(null)', "time('null') is not a valid time", { from: null } ],
         [ 'duration("1Y")', "duration('\"1Y\"') is not a valid duration", { from: '1Y' } ],
         [ 'duration("P999999999M")', "duration('\"P999999999M\"') is not a valid duration", { from: 'P999999999M' } ],
+        [ 'duration("P1Y2D")', "duration('\"P1Y2D\"') is not a valid duration", { from: 'P1Y2D' } ],
         [ 'date and time("2017-13-10T11:22:33")', "date and time('\"2017-13-10T11:22:33\"') is not a valid date time", { from: '2017-13-10T11:22:33' } ],
         [ 'date and time(null)', "date and time('null') is not a valid date time", { from: null } ]
       ].forEach(([ expression, message, values ]) => {
