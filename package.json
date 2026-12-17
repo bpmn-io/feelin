@@ -1,6 +1,6 @@
 {
   "name": "@bpmn-io/feelin",
-  "version": "7.2.0",
+  "version": "7.3.0",
   "description": "A FEEL parser and interpreter",
   "author": "Nico Rehwaldt <git_nikku@nixis.de>",
   "license": "MIT",
