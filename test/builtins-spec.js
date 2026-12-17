@@ -5,8 +5,15 @@ import {
 } from 'node:util';
 
 import {
+<<<<<<< refs/remotes/origin/main
   evaluate
 } from '@bpmn-io/feelin';
+=======
+  evaluate,
+  date,
+  duration
+} from 'feelin';
+>>>>>>> refs/upstream-tags/v8.7.0^{commit}
 
 import {
   evaluate as evaluateMinified
@@ -183,6 +190,12 @@ function describeBuiltins(name, evaluate) {
           date("2013-08-24")
         ) = duration("P1Y8M")
       `, true);
+
+      expr('years and months duration(date("2011-12-22"), date("2013-08-24"))', duration('P1Y8M'));
+      expr('date("2011-12-22") + years and months duration(date("2011-12-22"), date("2013-08-24"))', date('2013-08-22'));
+      expr('years and months duration(date("2011-12-22"), date("2013-08-24")) * 2', duration('P3Y4M'));
+      expr('years and months duration(date("2020-01-01"), date("2020-02-28"))', duration('P1M'));
+      expr('years and months duration(date("2020-02-28"), date("2020-01-01"))', duration('-P1M'));
 
       expr(`
         date(
@@ -435,6 +448,15 @@ function describeBuiltins(name, evaluate) {
       expr('list replace( [2, 4, 7, 8], 3, 6)', [ 2, 4, 6, 8 ]);
 
       expr('list replace(list: [2, 4, 7, 8], position: 3, newItem: 6)', [ 2, 4, 6, 8 ]);
+
+      expr('list replace([1, 2, 3], -1, 4)', [ 1, 2, 4 ]);
+      expr('list replace(list: [1, 2, 3], position: -3, newItem: 4)', [ 4, 2, 3 ]);
+      expr('list replace([1, 2, 3], -1.5, 4)', [ 1, 2, 4 ]);
+      expr('list replace([1, 2, 3], 3.5, 4)', [ 1, 2, 4 ]);
+      expr('{ original: [1, 2, 3], replaced: list replace(original, -1, 4) }', {
+        original: [ 1, 2, 3 ],
+        replaced: [ 1, 2, 4 ]
+      });
 
       expr('list replace ( [2, 4, 7, 8], function(item, newItem) item < newItem, 5)', [ 5, 5, 7, 8 ]);
       expr('list replace(list: [2, 4, 7, 8], match: function(item, newItem) item < newItem, newItem: 5)', [ 5, 5, 7, 8 ]);
@@ -707,6 +729,13 @@ function describeBuiltins(name, evaluate) {
       expr('duration("P2W")', null);
       expr('duration("-P1W")', null);
       expr('@"P1W"', null);
+
+      // years and months and days and time are distinct FEEL duration
+      // types; a literal combining both is neither
+      expr('duration("P1Y2D")', null);
+      expr('duration("P1MT1H")', null);
+      expr('duration("-P6M30D")', null);
+      expr('@"P1Y2DT3H"', null);
 
       // malformed duration literals are rejected
       // (per DMN TCK 1120-feel-duration-function)

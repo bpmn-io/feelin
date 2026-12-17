@@ -12,6 +12,7 @@ import {
   getType,
   isDuration,
   isNumber,
+  isString,
   isContext,
   isBoolean
 } from './types.js';
@@ -42,6 +43,8 @@ import {
   addDuration,
   subtractTemporals,
   addDurations,
+  multiplyDuration,
+  negateDuration,
   toFeel
 } from './temporal.js';
 
@@ -272,10 +275,6 @@ class Interpreter {
 
 const interpreter = new Interpreter();
 
-const TEMPORAL_TYPES = new Set([ 'date', 'time', 'date time', 'duration' ]);
-
-const NUMBER_ONLY = [ 'number' ];
-
 const FILTER_INDEX_TYPES = new Set([ 'number', 'boolean', 'any' ]);
 
 const LIST_OR_RANGE = new Set([ 'list', 'range' ]);
@@ -348,6 +347,7 @@ function coerceValue(value, cache: WeakMap<object, unknown>) {
     const result = [];
 
     cache.set(value, result);
+    cache.set(result, result);
 
     for (let i = 0; i < value.length; i++) {
       result[i] = coerceValue(value[i], cache);
@@ -360,6 +360,7 @@ function coerceValue(value, cache: WeakMap<object, unknown>) {
     const result = {};
 
     cache.set(value, result);
+    cache.set(result, result);
 
     for (const [ key, entry ] of Object.entries(value)) {
       setEntry(result, key, coerceValue(entry, cache));
@@ -407,84 +408,113 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
           right
         }
       });
+
+      return null;
     };
 
-    const nullable = (op, opName, types = NUMBER_ONLY) => (a, b) => {
-
-      const left = a(context);
-      const right = b(context);
-
-      if (isArray(left) || isArray(right)) {
-        invalidType(opName, left, right);
-
-        return null;
-      }
-
-      const leftType = getType(left);
-      const rightType = getType(right);
-
-      if (TEMPORAL_TYPES.has(leftType)) {
-        if (!TEMPORAL_TYPES.has(rightType)) {
-          invalidType(opName, left, right);
-
-          return null;
+    const invalidArguments = (opName, left, right) => {
+      interpreterContext.addWarning(node, 'INVALID_ARGUMENTS', {
+        template: `Can't ${opName} {left} by {right}`,
+        values: {
+          left,
+          right
         }
-      } else if (leftType !== rightType || !types.includes(leftType)) {
-        invalidType(opName, left, right);
+      });
 
+      return null;
+    };
+
+    const isTemporalOrDuration = (value) => isTemporal(value) || isDuration(value);
+
+    // evaluate the operands and apply `op`; operand combinations not
+    // handled by `op` (it returns `undefined`) yield `null`, with a
+    // warning unless both operands are temporal values
+    const arithmetic = (opName, op) => (a, b?) => {
+
+      const unary = b === undefined;
+      const left = unary ? 0 : a(context);
+      const right = (unary ? a : b)(context);
+
+      const result = op(left, right, unary);
+
+      if (result !== undefined) {
+        return result;
+      }
+
+      if (isTemporalOrDuration(left) && isTemporalOrDuration(right)) {
         return null;
       }
 
-      return op(left, right);
+      return invalidType(opName, left, right);
     };
 
     switch (node.input) {
-    case '+': return nullable((a, b) => {
+    case '+': return arithmetic('add', (a, b) => {
+      if (isNumber(a) && isNumber(b)) {
+        return a + b;
+      }
 
-      // flip these as temporal + duration operations aren't commutative
-      if (isDuration(a) && !isDuration(b)) {
-        const tmp = a;
-        a = b;
-        b = tmp;
+      if (isString(a) && isString(b)) {
+        return a + b;
       }
 
       if (isTemporal(a) && isDuration(b)) {
         return addDuration(a, b, 1);
-      } else if (isTemporal(a) && isTemporal(b)) {
-        return null;
-      } else if (isDuration(a) && isDuration(b)) {
-        const result = addDurations(a, b, 1);
-
-        if (result === null) {
-          invalidType('add', a, b);
-        }
-
-        return result;
       }
 
-      return a + b;
-    }, 'add', [ 'string', 'number', 'date', 'time', 'duration', 'date time' ]);
-    case '-': return nullable((a, b) => {
+      if (isDuration(a) && isTemporal(b)) {
+        return addDuration(b, a, 1);
+      }
+
+      if (isDuration(a) && isDuration(b)) {
+        return addDurations(a, b, 1) ?? invalidType('add', a, b);
+      }
+    });
+    case '-': return arithmetic('subtract', (a, b, unary) => {
+      if (unary && isDuration(b)) {
+        return negateDuration(b);
+      }
+
+      if (isNumber(a) && isNumber(b)) {
+        return a - b;
+      }
+
       if (isTemporal(a) && isDuration(b)) {
         return addDuration(a, b, -1);
-      } else if (isTemporal(a) && isTemporal(b)) {
-        return subtractTemporals(a, b);
-      } else if (isDuration(a) && isDuration(b)) {
-        const result = addDurations(a, b, -1);
-
-        if (result === null) {
-          invalidType('subtract', a, b);
-        }
-
-        return result;
       }
 
-      return a - b;
-    }, 'subtract', [ 'number', 'date', 'time', 'duration', 'date time' ]);
-    case '*': return nullable((a, b) => a * b, 'multiply', [ 'number' ]);
-    case '/': return nullable((a, b) => !b ? null : a / b, 'divide', [ 'number' ]);
+      if (isTemporal(a) && isTemporal(b)) {
+        return subtractTemporals(a, b);
+      }
+
+      if (isDuration(a) && isDuration(b)) {
+        return addDurations(a, b, -1) ?? invalidType('subtract', a, b);
+      }
+    });
+    case '*': return arithmetic('multiply', (a, b) => {
+      if (isNumber(a) && isNumber(b)) {
+        return a * b;
+      }
+
+      if (isDuration(a) && isNumber(b)) {
+        return multiplyDuration(a, b) ?? invalidArguments('multiply', a, b);
+      }
+
+      if (isNumber(a) && isDuration(b)) {
+        return multiplyDuration(b, a) ?? invalidArguments('multiply', a, b);
+      }
+    });
+    case '/': return arithmetic('divide', (a, b) => {
+      if (isNumber(a) && isNumber(b)) {
+        return !b ? null : a / b;
+      }
+    });
     case '**':
-    case '^': return nullable((a, b) => a ** b, 'exponentiate', [ 'number' ]);
+    case '^': return arithmetic('exponentiate', (a, b) => {
+      if (isNumber(a) && isNumber(b)) {
+        return a ** b;
+      }
+    });
     }
   };
 
@@ -1135,13 +1165,12 @@ function evalNode(node: Node, args: any[], interpreterContext: InterpreterContex
       }, coalecenseTypes(a, b));
     }
 
-    // unary expression (-b)
+    // unary expression (+b, -b)
     if (args.length === 2) {
       const [ op, value ] = args;
 
       return tag((context) => {
-
-        return op(context)(() => 0, value);
+        return op(context)(value);
       }, value.type);
     }
   })();

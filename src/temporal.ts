@@ -323,8 +323,6 @@ const OFFSET_SECONDS_PATTERN = /^([+-])(\d{2}):(\d{2}):(\d{2})$/;
 
 const FIXED_OFFSET_PATTERN = /^([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/;
 
-const YEARS_MONTHS_PATTERN = /[YM]/;
-
 const LEAP_SECOND_PATTERN = /^\d{2}:\d{2}:60/;
 
 /**
@@ -602,17 +600,6 @@ function isYearsMonths(d: Temporal.Duration) : boolean {
 }
 
 /**
- * Whether an ISO-8601 duration literal denotes a years and months
- * duration, i.e. carries a year (`Y`) or month (`M`) component in its
- * date part. Retains the category even when the value is zero
- * (`P0Y` / `P0M` vs `P0D` / `PT0S`).
- */
-function isYearsMonthsString(str: string) : boolean {
-  const datePart = str.split('T')[0];
-  return YEARS_MONTHS_PATTERN.test(datePart);
-}
-
-/**
  * Whether two durations are equal, comparing years / months durations by
  * month and days / time durations by second (mirroring FEEL semantics).
  */
@@ -629,10 +616,14 @@ export function durationEquals(a: FeelDuration, b: FeelDuration) : boolean {
   return Math.trunc(total(a, 'second') - total(b, 'second')) === 0;
 }
 
-// the FEEL duration grammar: `P[nY][nM][nD][T[nH][nM][nS]]` with at least
-// one component; notably the ISO-8601 week designator (`W`) is not part
-// of it (see #105)
-const DURATION_PATTERN = /^-?P(?=\d|T\d)(?:\d+Y)?(?:\d+M)?(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?$/;
+// the FEEL duration grammars: a years and months duration
+// `P[nY][nM]` or a days and time duration `P[nD][T[nH][nM][nS]]`, each
+// with at least one component; a literal combining both is neither
+// FEEL duration type. Notably the ISO-8601 week designator (`W`) is not
+// part of either (see #105)
+const YEARS_MONTHS_DURATION_PATTERN = /^-?P(?=\d)(?:\d+Y)?(?:\d+M)?$/;
+
+const DAYS_TIME_DURATION_PATTERN = /^-?P(?=\d|T\d)(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?$/;
 
 export function duration(opts: string | number) : FeelDuration | null {
 
@@ -640,12 +631,14 @@ export function duration(opts: string | number) : FeelDuration | null {
     return new FeelDuration(Temporal.Duration.from({ milliseconds: opts }), false);
   }
 
-  if (!DURATION_PATTERN.test(opts)) {
+  const yearsMonths = YEARS_MONTHS_DURATION_PATTERN.test(opts);
+
+  if (!yearsMonths && !DAYS_TIME_DURATION_PATTERN.test(opts)) {
     return null;
   }
 
   try {
-    return new FeelDuration(Temporal.Duration.from(opts), isYearsMonthsString(opts));
+    return new FeelDuration(Temporal.Duration.from(opts), yearsMonths);
   } catch {
     return null;
   }
@@ -669,6 +662,79 @@ function hasTimeComponent(d: FeelDuration) : boolean {
 
 
 // arithmetic ////////////////////////////////////////////////////////
+
+export function negateDuration(d: FeelDuration) : FeelDuration {
+  return new FeelDuration(d.value.negated(), d.yearsMonths);
+}
+
+export function multiplyDuration(d: FeelDuration, factor: number) : FeelDuration | null {
+  if (!Number.isFinite(factor)) {
+    return null;
+  }
+
+  try {
+    if (d.yearsMonths) {
+      const total = d.value.years * 12 + d.value.months;
+      let months = total * factor;
+
+      // Recover whole-month products affected only by floating-point error.
+      if (!Number.isInteger(months) && Math.round(months) / total === factor) {
+        months = Math.round(months);
+      }
+
+      if (!Number.isSafeInteger(months)) {
+        return null;
+      }
+
+      return new FeelDuration(Temporal.Duration.from({ months }), true);
+    }
+
+    const { days, hours, minutes, seconds, milliseconds, microseconds, nanoseconds } = d.value;
+    const nanosPerDay = 86400000000000n;
+    const total = BigInt(days) * nanosPerDay +
+      BigInt(hours) * 3600000000000n +
+      BigInt(minutes) * 60000000000n +
+      BigInt(seconds) * 1000000000n +
+      BigInt(milliseconds) * 1000000n +
+      BigInt(microseconds) * 1000n +
+      BigInt(nanoseconds);
+
+    // Scale integer nanoseconds by the factor's decimal form without losing precision.
+    const [ coefficient, exponent = '0' ] = String(factor).split('e');
+    const [ whole, fraction = '' ] = coefficient.split('.');
+    const scale = fraction.length - Number(exponent);
+    let result = total * BigInt(whole + fraction);
+
+    if (scale > 0) {
+      const divisor = 10n ** BigInt(scale);
+
+      if (result % divisor !== 0n) {
+        return null;
+      }
+
+      result /= divisor;
+    } else {
+      result *= 10n ** BigInt(-scale);
+    }
+
+    const resultDays = Number(result / nanosPerDay);
+
+    if (!Number.isSafeInteger(resultDays)) {
+      return null;
+    }
+
+    return new FeelDuration(Temporal.Duration.from({
+      days: resultDays,
+      nanoseconds: Number(result % nanosPerDay)
+    }), false);
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return null;
+    }
+
+    throw error;
+  }
+}
 
 /**
  * Add (`sign > 0`) or subtract (`sign < 0`) a duration from a temporal
@@ -764,7 +830,11 @@ export function addDurations(a: FeelDuration, b: FeelDuration, sign: number) : F
  * The <years and months duration> between two dates.
  */
 export function yearsAndMonthsDuration(from: FeelDate, to: FeelDate) : FeelDuration {
-  return new FeelDuration(from.value.until(to.value, { largestUnit: 'month' }), true);
+  return new FeelDuration(from.value.until(to.value, {
+    largestUnit: 'month',
+    smallestUnit: 'month',
+    roundingMode: 'trunc'
+  }), true);
 }
 
 

@@ -1,6 +1,11 @@
 {
+<<<<<<< refs/remotes/origin/main
   "name": "@bpmn-io/feelin",
   "version": "7.2.0",
+=======
+  "name": "feelin",
+  "version": "8.7.0",
+>>>>>>> refs/upstream-tags/v8.7.0^{commit}
   "description": "A FEEL parser and interpreter",
   "author": "Nico Rehwaldt <git_nikku@nixis.de>",
   "license": "MIT",
