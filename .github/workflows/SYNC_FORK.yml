@@ -40,7 +40,7 @@ jobs:
         run: echo "id=$(gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id)" >> "$GITHUB_OUTPUT"
 
       - name: Sync fork
-        uses: bpmn-io/actions/sync-fork@6928f512c00b28d1fb5332f4c651a6819905db88 # latest
+        uses: bpmn-io/actions/sync-fork@cffb0ce023b74defd440e53f22e30083c2e44c07 # latest
         with:
           token: ${{ steps.app-token.outputs.token }}
           # keep fork CI as is
