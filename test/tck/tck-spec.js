@@ -1,7 +1,5 @@
 import { inspect } from 'node:util';
-import { readFileSync } from 'node:fs';
-
-import glob from 'fast-glob';
+import { globSync, readFileSync } from 'node:fs';
 
 import {
   expect
@@ -17,7 +15,7 @@ const NOT_IMPLEMENTED = {};
 
 describe('tck', function() {
 
-  const suitePaths = glob.sync('tmp/dmn-tck/*/*.json');
+  const suitePaths = globSync('tmp/dmn-tck/*/*.json');
 
   for (const suitePath of suitePaths) {
 

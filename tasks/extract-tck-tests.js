@@ -3,8 +3,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
 
-import glob from 'fast-glob';
-
 import {
   Parser as SAXParser
 } from 'saxen';
@@ -23,7 +21,7 @@ if (!fs.existsSync(tckLocation)) {
   throw new Error(`expected DMN TCK in <${ tckLocation }>. Customize the search path via env.TCK_DIR`);
 }
 
-const tests = glob.sync('TestCases/*/*-feel-*/*.xml', { cwd: tckLocation });
+const tests = fs.globSync('TestCases/*/*-feel-*/*.xml', { cwd: tckLocation });
 
 const FILTER = process.env.FILTER || null;
 
