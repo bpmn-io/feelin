@@ -6,6 +6,12 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+* `CHORE`: require Node 24
+
+### Breaking Changes
+
+* Node 24 is required to use the library. Make sure to update.
+
 ## 7.3.0
 
 _Tracking upstream `feelin@8.7.0`._

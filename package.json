@@ -44,7 +44,7 @@
     "url": "https://github.com/bpmn-io/feelin"
   },
   "engines": {
-    "node": ">= 20.12.0"
+    "node": ">= 24"
   },
   "sideEffects": false,
   "scripts": {
