@@ -2,6 +2,8 @@ import { toComparable } from './temporal.js';
 
 import { getType } from './types.js';
 
+import { runCheck } from './check.js';
+
 /**
  * The FEEL types whose values are temporal instants (`date`, `time` and
  * `date and time`). They are mutually incomparable: a value of one type is
@@ -78,9 +80,10 @@ export class FeelRange {
 
   /**
    * Enumerate the range, applying `fn` to each element. Only defined for
-   * closed number ranges and single-character string ranges.
+   * closed number ranges and single-character string ranges; returns
+   * `null` otherwise.
    */
-  map<T>(fn: (val: RangeValue) => T) : T[] {
+  map<T>(fn: (val: RangeValue) => T) : T[] | null {
     return rangeMap(this, fn);
   }
 
@@ -156,6 +159,7 @@ function beforeEnd(value, end, endIncluded) {
 }
 
 function rangeIncludes(range: FeelRange, value: RangeValue | null) : boolean | null {
+  runCheck();
 
   let { start, end } = range;
   let startIncluded = range['start included'];
@@ -290,16 +294,11 @@ const CHARS = Array.from(
 
 const CHAR_TO_INDEX = new Map(CHARS.map((c, i) => [ c, i ]));
 
-function rangeMap<T>(range: FeelRange, fn: (val: RangeValue) => T) : T[] {
+function rangeMap<T>(range: FeelRange, fn: (val: RangeValue) => T) : T[] | null {
 
   const { start, end, valueType } = range;
 
-  // empty range
-  if (start === null && end === null) {
-    return [];
-  }
-
-  if (valueType === 'number' && start !== null && end !== null) {
+  if (valueType === 'number' && isSafeNumberRange(start, end)) {
     return numberRangeMap(start, end, range['start included'], range['end included'], fn);
   }
 
@@ -311,7 +310,15 @@ function rangeMap<T>(range: FeelRange, fn: (val: RangeValue) => T) : T[] {
     }
   }
 
-  throw new Error('unsupported range operation: map');
+  return null;
+}
+
+function isSafeNumberRange(start: number | null, end: number | null) : boolean {
+
+  // beyond safe integers, adding one may not change a number
+  return [ start, end, end - start ].every(
+    value => value !== null && Math.abs(value) <= Number.MAX_SAFE_INTEGER
+  );
 }
 
 function numberRangeMap<T>(start, end, startIncluded, endIncluded, fn: (val) => T) : T[] {
@@ -320,20 +327,11 @@ function numberRangeMap<T>(start, end, startIncluded, endIncluded, fn: (val) => 
 
   const result: T[] = [];
 
-  for (let i = start;; i += direction) {
+  // the end bound may never be hit exactly, so stop once it is passed
+  for (let value = start; (end - value) * direction >= 0; value += direction) {
 
-    if (i === start && !startIncluded) {
-      continue;
-    }
-
-    if (i === end && !endIncluded) {
-      break;
-    }
-
-    result.push(fn(i));
-
-    if (i === end) {
-      break;
+    if ((value !== start || startIncluded) && (value !== end || endIncluded)) {
+      result.push(fn(value));
     }
   }
 
@@ -372,13 +370,14 @@ const RANGE_TYPES = new Set([ 'string', 'number', 'duration', 'time', 'date time
 
 /**
  * Create a {@link FeelRange} from its bounds, inferring the element type.
+ * Returns `null` if the bounds do not form a valid range.
  */
 export function createRange(
     start: RangeValue | null,
     end: RangeValue | null,
     startIncluded = true,
     endIncluded = true
-) : FeelRange {
+) : FeelRange | null {
 
   // infer the element type: the shared FEEL type of the non-null bounds
   const startType = start === null ? null : getType(start);
@@ -394,7 +393,7 @@ export function createRange(
   ) ? type : null;
 
   if (valueType === null && !(start === null && end === null)) {
-    throw new Error(`unsupported range: ${start}..${end}`);
+    return null;
   }
 
   return new FeelRange({
