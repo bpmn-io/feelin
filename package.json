@@ -37,10 +37,6 @@
   "dependencies": {
     "@bpmn-io/lezer-feel": "^3.0.1",
     "@lezer/common": "^1.5.7",
-<<<<<<< refs/remotes/origin/main
-=======
-    "lezer-feel": "^3.2.0",
->>>>>>> 8b684cf1085cfe68f2d72f44036dabd7a73825a3
     "min-dash": "^5.1.0",
     "temporal-polyfill": "^1.0.9"
   },
