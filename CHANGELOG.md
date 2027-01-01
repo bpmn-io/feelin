@@ -6,6 +6,18 @@ All notable changes to [@bpmn-io/feelin](https://github.com/bpmn-io/feelin) are 
 
 ___Note:__ Yet to be released changes appear here._
 
+_Tracking upstream `feelin@8.10.0`._
+
+* `FEAT`: support `check` to keep track of, and stop evaluation ([#147](https://github.com/nikku/feelin/issues/147), [#215](https://github.com/nikku/feelin/pull/215))
+* `FIX`: evaluate exponent literals without decimal point, such as `1e3` ([#213](https://github.com/nikku/feelin/pull/213))
+* `FEAT`: report invalid ranges as `null` with warning ([#212](https://github.com/nikku/feelin/pull/212))
+* `FIX`: terminate `flatten` on list containing itself ([#211](https://github.com/nikku/feelin/pull/211))
+* `FIX`: iterate ranges ending in `0` ([#212](https://github.com/nikku/feelin/pull/212))
+* `FIX`: terminate iteration of number ranges such as `1..3.5` and `(1..1]` ([#212](https://github.com/nikku/feelin/pull/212))
+* `FEAT`: improve FEEL parse performance in various cases ([nikku/lezer-feel#110](https://github.com/nikku/lezer-feel/pull/110))
+* `DEPS`: update to `temporal-polyfill@1.0.9`
+* `DEPS`: update to `lezer-feel@3.2.0`
+
 ## 7.3.0
 
 _Tracking upstream `feelin@8.7.0`._

@@ -409,6 +409,7 @@ describe('interpreter', function() {
           a: function() external { anything: "goes" }
         }
       `, { a: null });
+
     });
 
 
@@ -441,6 +442,32 @@ describe('interpreter', function() {
       expr('for a in 1 .. -1 return a', [ 1, 0, -1 ]);
 
       expr('for a in 1 .. 3 return a', [ 1, 2, 3 ]);
+
+      expr('for a in 1 .. 0 return a', [ 1, 0 ]);
+
+      expr('for a in 1 .. 3.5 return a', [ 1, 2, 3 ]);
+
+      expr('for a in [ 1 .. 3.5 ] return a', [ 1, 2, 3 ]);
+
+      expr('for a in 3.5 .. 1 return a', [ 3.5, 2.5, 1.5 ]);
+
+      expr('for a in 2.5 .. 0.5 return a', [ 2.5, 1.5, 0.5 ]);
+
+      expr('for a in 0.5 .. 2.5 return a', [ 0.5, 1.5, 2.5 ]);
+
+      expr('for a in 0.1 .. 4.1 return a', [ 0.1, 1.1, 2.1, 3.1, 4.1 ]);
+
+      expr('for a in [1.2 .. 2.2) return a', [ 1.2 ]);
+
+      expr('for a in b .. b return a', [ Number.MAX_SAFE_INTEGER ], { b: Number.MAX_SAFE_INTEGER });
+
+      expr('for a in (1 .. 1] return a', []);
+
+      expr('for a in (1 .. 2] return a', [ 2 ]);
+
+      expr('for a in [1 .. 3) return a', [ 1, 2 ]);
+
+      expr('for a in (3 .. 1) return a', [ 2 ]);
 
       expr('for a in 1 .. 2, b in 1 .. 2 return a * 10 + b', [ 11, 12, 21, 22 ]);
 
@@ -695,6 +722,7 @@ describe('interpreter', function() {
       expr('duration("P4Y") in [duration("P2Y")..duration("P4Y")]', true);
 
       expr('duration("P4Y1M") in [duration("P2Y")..duration("P4Y")]', false);
+
     });
 
 
@@ -734,6 +762,7 @@ describe('interpreter', function() {
       expr('date("2024-01-01") = date("2024-01-01")', true);
       expr('date and time("2024-01-01T10:00:00") > date and time("2024-01-01T09:00:00")', true);
       expr('time("10:00:00") < time("11:00:00")', true);
+
     });
 
 
@@ -809,7 +838,6 @@ describe('interpreter', function() {
 
 
     describe('InstanceOfExpression', function() {
-
 
       function B() { }
 
@@ -1094,6 +1122,7 @@ describe('interpreter', function() {
           [ 2 ]
         ]
       });
+
     });
 
 
@@ -1123,6 +1152,12 @@ describe('interpreter', function() {
       expr('1.23E4', 1.23e4);
       expr('1.23e+4', 1.23e+4);
       expr('1.23e-4', 1.23e-4);
+
+      expr('1e3', 1000);
+      expr('1E3', 1000);
+      expr('1e+3', 1000);
+      expr('1e-3', 0.001);
+      expr('-1e3', -1000);
 
       expr('false', false);
 
@@ -1298,6 +1333,7 @@ describe('interpreter', function() {
           { 'foo' : { 'bar' : 'result' } },
           'camunda'
         );
+
       });
 
 
@@ -1454,6 +1490,8 @@ describe('interpreter', function() {
     unary(null, '> 5', false);
     unary(null, 'not (> 5)', true);
     unary(null, '[1..10], null', true);
+    unary(null, '> true', false);
+
     unary(null, '> 5, = null', true);
     unary(null, '> 5 and = null', false);
     unary(null, 'not(= null)', false);
@@ -1603,6 +1641,7 @@ describe('interpreter', function() {
 
       expr('(<= 10).end included', true);
       expr('(<= 10).end', 10);
+
     });
 
 
@@ -1855,6 +1894,14 @@ describe('interpreter', function() {
     expr('null > 2', null);
     expr('2 > null', null);
 
+    expr('1 > true', null);
+    expr('1 >= true', null);
+    expr('1 < true', null);
+    expr('1 <= true', null);
+    expr('null > true', null);
+    expr('true >= true', null);
+    expr('null in (> true, 1)', null);
+
   });
 
 
@@ -1952,6 +1999,224 @@ describe('interpreter', function() {
       }).not.to.throw();
     });
 
+
+    it('should NOT throw Error on iteration over infinite range', function() {
+
+      // when
+      const {
+        value,
+        warnings
+      } = evaluate(`for i in 1..${ '9'.repeat(400) } return i`);
+
+      // then
+      expect(value).to.be.null;
+      expect(warnings).to.have.length(1);
+      expect(warnings[0].type).to.eql('UNSUPPORTED');
+    });
+
+
+    for (const [ start, end ] of [
+      [ -1e308, 1e308 ],
+      [ 1e308, 1e308 ],
+      [ 2 ** 53, 2 ** 53 + 4 ],
+      [ -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER ],
+      [ Number.MAX_SAFE_INTEGER, -Number.MAX_SAFE_INTEGER ],
+      [ -1, Number.MAX_SAFE_INTEGER ],
+      [ 1, Infinity ],
+      [ -Infinity, 1 ],
+      [ NaN, 1 ],
+      [ 1, NaN ]
+    ]) {
+
+      it(`should NOT throw Error on iteration over unsafe range <${ start }..${ end }>`, function() {
+
+        // when
+        const {
+          value,
+          warnings
+        } = evaluate('for i in start..end return i', { start, end });
+
+        // then
+        expect(value).to.be.null;
+        expect(warnings).to.have.length(1);
+        expect(warnings[0].type).to.eql('UNSUPPORTED');
+      });
+    }
+
+  });
+
+
+  describe('check', function() {
+
+    const items = [ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 ];
+
+    const nested = [ [ [ 1, 2 ], [ 3, 4 ] ], [ [ 5, 6 ], [ 7, 8 ] ] ];
+
+    const limit = (maxCalls) => {
+      let calls = 0;
+
+      return () => {
+        if (++calls > maxCalls) {
+          throw new Error('limit exceeded');
+        }
+      };
+    };
+
+    const limitAfterStart = (maxCalls) => {
+      const check = limit(maxCalls);
+
+      let started = false;
+
+      return {
+        start: () => (started = true),
+        check: () => started && check()
+      };
+    };
+
+
+    for (const expression of [
+      'for a in 1..100 return a',
+      'for a in items, b in items return a',
+      'for a in 1..6, b in [] return a',
+      'for a in 1..3 return for b in 1..3 return b',
+      'for a in 1..6 return partial[-1]',
+      'for a in 1..4 return contexts.a',
+      'for a in 1..4 return items["a"]',
+      'some a in 1..100 satisfies false',
+      'every a in 1..100 satisfies true',
+      'contexts[item.a > 100]',
+      '100 in contexts',
+      '100 in ranges',
+      'items = items',
+      'nested = nested',
+      'nested instance of list<list<list<number>>>',
+      'flatten(nested)',
+      'union(lists)',
+      'string(nested)',
+      'distinct values([ { a: 1 }, { a: 2 }, { a: 3 }, { a: 4 } ])',
+      '{ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1, h: 1, i: 1, j: 1, k: 1 }',
+      '{ a: function() 1, b: function() a() + a(), c: function() b() + b(), d: c() + c() + c() }.d'
+    ]) {
+
+      it(`should stop <${ expression }>`, function() {
+
+        // given
+        const { start, check } = limitAfterStart(10);
+
+        const context = {
+          items,
+          contexts: [ 0, ...items ].map(a => ({ a })),
+          ranges: evaluate('for a in 0..10 return [a..a]').value,
+          nested,
+          lists: [ 0, ...items ].map(a => [ a ]),
+          start
+        };
+
+        // when
+        const fn = () => evaluate(`if start() then ${ expression } else null`, context, undefined, { check });
+
+        // then
+        expect(fn).to.throw('limit exceeded');
+      });
+
+    }
+
+
+    for (const expression of [
+      'some a in flags satisfies if a then not(start()) else false',
+      'every a in flags satisfies if a then start() else true',
+      'some a in 1..11, b in [ if a = 11 then start() else true ] satisfies true'
+    ]) {
+
+      it(`should stop during iteration <${ expression }>`, function() {
+
+        // given
+        const { start, check } = limitAfterStart(10);
+
+        const context = {
+          flags: [ true, ...items.map(_ => false), false, false ],
+          start
+        };
+
+        // when
+        const fn = () => evaluate(expression, context, undefined, { check });
+
+        // then
+        expect(fn).to.throw('limit exceeded');
+      });
+
+    }
+
+
+    for (const [ name, fn ] of Object.entries({ evaluate, unaryTest })) {
+
+      it(`should stop parsing <${ name }>`, function() {
+
+        // given
+        const expression = `[${ items.join(',') }]`;
+
+        // when
+        const run = () => fn(expression, {}, undefined, { check: limit(10) });
+
+        // then
+        expect(run).to.throw('limit exceeded');
+      });
+
+    }
+
+
+    it('should stop unaryTest', function() {
+
+      // given
+      const { start, check } = limitAfterStart(0);
+
+      // when
+      const fn = () => unaryTest('start() and count(items) > 5', { '?': 1, items, start }, undefined, { check });
+
+      // then
+      expect(fn).to.throw('limit exceeded');
+    });
+
+
+    it('should not affect result', function() {
+
+      // when
+      const { value } = evaluate('for a in items return a', { items }, undefined, { check() {} });
+
+      // then
+      expect(value).to.eql(items);
+    });
+
+
+    it('should apply to nested evaluation', function() {
+
+      // given
+      const context = {
+        nested: () => evaluate('for a in 1..11 return a').value
+      };
+
+      // when
+      const fn = () => evaluate('nested()', context, undefined, { check: limit(10) });
+
+      // then
+      expect(fn).to.throw('limit exceeded');
+    });
+
+
+    it('should not apply to later evaluation', function() {
+
+      // given
+      expect(
+        () => evaluate('for a in 1..11 return a', {}, undefined, { check: limit(10) })
+      ).to.throw('limit exceeded');
+
+      // when
+      const { value } = evaluate('count(for a in 1..11 return a)');
+
+      // then
+      expect(value).to.eql(11);
+    });
+
   });
 
 
@@ -2002,6 +2267,97 @@ describe('interpreter', function() {
         expect(warnings).to.have.length(1);
         expect(warnings[0].type).to.eql('INVALID_ARGUMENTS');
       });
+
+
+      it('INVALID_TYPE on range with incompatible bounds', function() {
+
+        // when
+        const {
+          value,
+          warnings
+        } = evaluate('[ 1 .. "a" ]');
+
+        // then
+        expect(value).to.be.null;
+
+        expect(warnings).to.eql([
+          {
+            message: 'Can\'t create range from \'1\' to \'"a"\'',
+            type: 'INVALID_TYPE',
+            position: { from: 0, to: 12 },
+            details: {
+              template: 'Can\'t create range from {start} to {end}',
+              values: {
+                start: 1,
+                end: 'a'
+              }
+            }
+          }
+        ]);
+      });
+
+
+      for (const expression of [
+        'for i in 1 .. "a" return i',
+        '1 in [ 1 .. "a" ]',
+        '2 between 1 and "a"',
+        '1 > true',
+        '[ 1 ][ item > true ]'
+      ]) {
+
+        it(`INVALID_TYPE on range with incompatible bounds <${ expression }>`, function() {
+
+          // when
+          const {
+            warnings
+          } = evaluate(expression);
+
+          // then
+          expect(warnings).to.have.length(1);
+          expect(warnings[0].type).to.eql('INVALID_TYPE');
+        });
+
+      }
+
+
+      it('INVALID_TYPE on unary test with incompatible range bounds', function() {
+
+        // when
+        const {
+          value,
+          warnings
+        } = unaryTest('> true', { '?': 1 });
+
+        // then
+        expect(value).to.be.false;
+        expect(warnings).to.have.length(1);
+        expect(warnings[0].type).to.eql('INVALID_TYPE');
+      });
+
+
+      for (const expression of [
+        'for i in 1 .. null return i',
+        'for i in null .. 1 return i',
+        'for i in null .. null return i',
+        'for i in "aa" .. "c" return i',
+        'for i in @"2021-01-01" .. @"2021-01-02" return i'
+      ]) {
+
+        it(`UNSUPPORTED on iteration over range <${ expression }>`, function() {
+
+          // when
+          const {
+            value,
+            warnings
+          } = evaluate(expression);
+
+          // then
+          expect(value).to.be.null;
+          expect(warnings).to.have.length(1);
+          expect(warnings[0].type).to.eql('UNSUPPORTED');
+        });
+
+      }
 
 
       it('NO_VARIABLE_FOUND', function() {
@@ -2137,6 +2493,7 @@ describe('interpreter', function() {
         ]);
       });
 
+
       it('INVALID_ARGUMENTS for a fractional month result', function() {
         const { value, warnings } = evaluate('0.5 * duration("P1M")');
 
@@ -2144,6 +2501,7 @@ describe('interpreter', function() {
         expect(warnings[0].type).to.eql('INVALID_ARGUMENTS');
         expect(warnings[0].message).to.eql("Can't multiply '0.5' by 'P1M'");
       });
+
 
       it('INVALID_ARGUMENTS for a sub-nanosecond result', function() {
         const { value, warnings } = evaluate('duration("PT0.000000001S") * 0.5');
@@ -2517,6 +2875,35 @@ describe('interpreter', function() {
                 minute: 0,
                 second: 0
               }
+            }
+          }
+        ]);
+      });
+
+
+      it('INVALID_ARGUMENTS on flatten(list) with list containing itself', function() {
+
+        // given
+        const list = [ 1 ];
+        list.push([ list ]);
+
+        // when
+        const {
+          value,
+          warnings
+        } = evaluate('flatten(list)', { list });
+
+        // then
+        expect(value).to.be.null;
+
+        expect(warnings).to.eql([
+          {
+            type: 'INVALID_ARGUMENTS',
+            message: 'flatten(list) does not accept a cyclic list',
+            position: { from: 0, to: 13 },
+            details: {
+              template: 'flatten(list) does not accept a cyclic list',
+              values: {}
             }
           }
         ]);
